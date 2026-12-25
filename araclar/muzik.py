@@ -72,6 +72,12 @@ def bass(n, dur, kind='round'):
         x = np.sin(2*np.pi*f*t) + .35*lp(2*((f*t) % 1) - 1, 700)
         env = adsr(len(t), .005, .2, .7, .1, dur)
     return x*env*.5
+def flute(n, dur):  # breathy sine lead with delayed vibrato
+    f = midi(n); t = T(dur+.3); vib = 1 + .006*np.sin(2*np.pi*5.5*t)*np.clip(t/.35, 0, 1)
+    ph = 2*np.pi*np.cumsum(f*vib)/SR
+    x = np.sin(ph) + .18*np.sin(2*ph) + .06*np.sin(3*ph) + bp(rng.standard_normal(len(t)), f*.8, min(f*3, 15000))*.12
+    return x*adsr(len(t), .06, .1, .85, .2, dur)*.28
+def rim(): t=T(.06); return (bp(rng.standard_normal(len(t)),1800,6000)*.5 + np.sin(2*np.pi*1700*t))*np.exp(-t*90)*.35
 def kick(): t=T(.4); f=48+110*np.exp(-t*35); return np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-t*8)*.9
 def snare(): t=T(.25); return (bp(rng.standard_normal(len(t)),1500,8000)*np.exp(-t*22)*.6 + np.sin(2*np.pi*190*t)*np.exp(-t*30)*.5)
 def clap(): t=T(.25); x=bp(rng.standard_normal(len(t)),900,3000); e=np.exp(-t*25); e[:int(.012*SR)]*=np.tile([1,0.3],int(.012*SR))[:int(.012*SR)]; return x*e*.5
@@ -157,7 +163,47 @@ def song_yeniyil():  # F major festive, countdown hits at 0/1/2s then full band 
         if bar % 2 == 1:
             for k, n in enumerate((45, 43, 41, 38)): put(t0+3*b+k*b/4, tom(n), .35)
 
-{'liste': song_liste, 'kart30': song_kart30, 'yeniyil': song_yeniyil}[style]()
+def song_tatil():  # A major laid-back holiday groove, 90 bpm; notification pings 1.3-5.9s, full drop at 7.3s
+    b = 60/90; bl = 4*b; drop = 7.3
+    prog = [[57,61,64],[56,61,64],[57,61,66],[57,62,66]]; roots = [33,37,30,38]
+    arp = [0,2,1,2, 0,2,1,2]
+    for i, (tt, n) in enumerate(zip((1.3,2.3,3.2,4.1,5.0,5.9), (76,78,80,81,83,85))):  # notification pings
+        put(tt, marimba(n, .3), .75, -.35); put(tt+.09, marimba(n+5, .3), .45, -.2); put(tt, bell(n+12, .4), .35, .4)
+    for k in range(6):
+        t0 = drop + (k-3)*bl; c = prog[k % 4]; r = roots[k % 4]
+        if k == 5:  # final ring-out
+            chord(piano, [x+12 for x in c] + [c[0]+24], t0, 2.5, .55, strum=.03); chord(strings, c+[c[0]+12], t0, 2.5, .55, pan_spread=.8)
+            put(t0, bass(r, 2.0), .7); put(t0, kick(), .6); put(t0, crash(), .6, .3); put(t0, bell(c[2]+24, 1.5), .5, .3)
+            continue
+        for j, a in enumerate(arp):  # fingerpicked acoustic guitar
+            n = [r+12, c[0]+12, c[2]+12][0] if a == 0 else (c[1]+12 if a == 1 else c[2])
+            put(t0+j*b/2, pluck(n, b, .35), .38 if k < 3 else .3, .45)
+        if k >= 1:
+            chord(epiano, c, t0, 1.4*b, .45, strum=.012); chord(epiano, c, t0+2.5*b, 1.2*b, .35, strum=.012)
+            for q in range(16): put(t0+q*b/4, shaker(), .55 if q % 2 else .35, -.45)
+            for q in (1, 3): put(t0+q*b, rim(), .45, .1)
+            put(t0, bass(r, 1.4*b), .6); put(t0+2*b, bass(r+7, .9*b), .45); put(t0+3*b, bass(r+12, .8*b), .4)
+        if k == 2:  # build
+            chord(strings, [x-12 for x in c] + [c[0]], t0, bl, .5, pan_spread=.8)
+            put(t0, kick(), .5); put(t0+2*b, kick(), .45)
+            put(drop-1.6, riser(1.6), .8)
+            for q, n in enumerate((50, 47, 45, 43, 40, 38)): put(drop-b+q*b/6, tom(n), .4, (q/5-.5)*.8)
+        if k >= 3:  # full band
+            if k == 3: put(t0, crash(), .9, -.25); put(t0, crash(), .6, .35)
+            for q in range(4): put(t0+q*b, kick(), .75)
+            put(t0+3.5*b, kick(), .4)
+            for q in (1, 3): put(t0+q*b, snare(), .45); put(t0+q*b, clap(), .35)
+            for q in range(8): put(t0+q*b/2+(b*.06 if q % 2 else 0), hat(q == 7), .45, .35)
+            chord(strings, c + [c[0]+12], t0, bl, .55, pan_spread=.85)
+            chord(piano, [x+12 for x in c], t0, b, .45); chord(piano, [x+12 for x in c], t0+1.5*b, .5*b, .35); chord(piano, [x+12 for x in c], t0+2*b, b, .4)
+            mel = [[76,73,76,78, 80,78,76,73], [73,76,78,81, 80,78,76,80]][k-3]
+            for q, n in enumerate(mel): put(t0+q*b/2, flute(n, b/2*.95), .6, -.15)
+            for q in (0, 2): put(t0+q*b+b/2, bell(c[2]+24, .4), .3, .35)
+            chord(brass, [c[0]+12, c[1]+12, c[2]+12], t0+1.5*b, .3*b, .45, pan_spread=.3)
+            chord(brass, [c[0]+12, c[1]+12, c[2]+12], t0+3.5*b, .3*b, .4, pan_spread=.3)
+            for q in range(4): put(t0+q*b+b/2, marimba(c[q % 3]+24, .2), .3, -.4)
+
+{'tatil': song_tatil, 'liste': song_liste, 'kart30': song_kart30, 'yeniyil': song_yeniyil}[style]()
 
 # ---------- master ----------
 def verb(x, mix):
